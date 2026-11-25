@@ -1,42 +1,53 @@
-# Frame order
+# Unshuffled
 
-Someone has shuffled the frames of every video in our archive. Put them back in order.
+A tool that reconstructs the original playback order of a shuffled video — using nothing but the pixels.
 
-## Input
+## The Problem
 
-A video is a directory of PNG frames. The names are random. All frames in a video are
-the same size. There is no audio.
+Video frames are split into PNGs and their filenames are randomized. There are no timestamps, no metadata, no audio. The only signal is the visual content of each image. This tool figures out the correct sequence.
 
-`examples/digits/` is a tiny video of five frames showing the numbers 1 to 5, shuffled.
-We score your solution on real videos.
+## How It Works
 
-## What to write
+Consecutive video frames look similar — not much changes between them. So finding the right order is a shortest-path problem: find the sequence of frames that minimises total visual difference from one frame to the next.
 
-A git repo with a `Dockerfile` at the root. We build it once, then run it on each video:
+1. Each PNG is decoded to a greyscale thumbnail (max 64×64px) using [sharp](https://sharp.pixelplumbing.com/)
+2. A mean absolute pixel difference (MAD) score is computed between every pair of frames, building an N×N distance matrix
+3. A greedy nearest-neighbour walk finds the path with the lowest total cost, tried from every possible starting frame
+4. The direction (forward vs reverse) is chosen by preferring the darker starting frame
 
+## Usage
+
+```bash
+docker build -t unshuffled .
+docker run --rm --network none -v /path/to/video/:/frames:ro unshuffled
 ```
-docker build -t frame-order .
-docker run --rm --network none -v /path/to/video/:/frames:ro frame-order
+
+Prints filenames to stdout, one per line, in reconstructed order.
+
+## Example
+
+The `examples/digits/` folder contains five shuffled frames showing the numbers 1–5 on coloured backgrounds.
+
+```bash
+node order.js examples/digits
+
+# Output:
+# 27cecfd2.png   ← 1
+# 4e8585ae.png   ← 2
+# 79e53b10.png   ← 3
+# c93f39e4.png   ← 4
+# 914dc7bc.png   ← 5
 ```
 
-Your program prints the names of the frames to standard output, one per line, in your
-best guess at their original order. Every frame appears exactly once.
+## Stack
 
-## Rules
+| Layer | Choice |
+|---|---|
+| Runtime | Node.js 22 |
+| Language | JavaScript (ESM) |
+| Image decoding | sharp ^0.33.5 |
+| Container | Docker (`node:22-slim`) |
 
-Don't expect internet access or a GPU when your program is running.
+## Limitations
 
-Use whatever tools you like, AI assistants included.
-
-## Submitting
-
-1. Click "Use this template" to make a private copy. Don't fork it.
-2. Add your solution, and a short `NOTES.md` on what you tried and where it still goes
-   wrong.
-3. Add [@grist-hiring](https://github.com/grist-hiring) as a collaborator (Settings >
-   Collaborators).
-4. Fill in [this form](https://hiring.getgrist.com/forms/46sui68xMKyENn1AT4H6SY/7) with your
-   repo URL and your resume. If you prefer, put your resume in the repo instead, as
-   `RESUME.md` or `RESUME.pdf` at the top level.
-
-Submissions must be in a private repo to be reviewed.
+See [`NOTES.md`](./NOTES.md) for a full breakdown of what works and where it fails.
